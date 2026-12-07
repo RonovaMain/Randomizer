@@ -61,7 +61,7 @@ fun TransferScreen(vm: MainVm, nav: NavHostController) {
             TopAppBar(
                 title = { Text("Перенос данных") },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                 },
             )
         },
@@ -70,10 +70,16 @@ fun TransferScreen(vm: MainVm, nav: NavHostController) {
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max = 640.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Text(
+                "Профиль: ${vm.currentAccount.name}. Экспорт и импорт работают только с ним — у каждого профиля свои данные.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Экспорт", style = MaterialTheme.typography.titleMedium)
-                    RadioRow("Полный (всё + история и фотоотчёты)", full) { full = true }
+                    RadioRow("Полный (всё + история, фотоотчёты, звук и вибро)", full) { full = true }
                     RadioRow("Только списки (без истории)", !full) { full = false }
                     Button(
                         enabled = !busy,
@@ -132,8 +138,8 @@ fun TransferScreen(vm: MainVm, nav: NavHostController) {
 
     pending?.let { uri ->
         ConfirmDialog(
-            "Заменить все данные?",
-            "Текущие списки, элементы, этапы, профили и правила будут удалены и заменены содержимым файла.",
+            "Заменить все данные профиля?",
+            "Текущие списки, элементы, этапы, категории и правила профиля «${vm.currentAccount.name}» будут удалены и заменены содержимым файла.",
             "Заменить",
             { pending = null },
         ) {

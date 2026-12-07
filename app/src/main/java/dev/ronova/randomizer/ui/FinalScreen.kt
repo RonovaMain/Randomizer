@@ -24,7 +24,7 @@ import dev.ronova.randomizer.logic.Session
 fun FinalScreen(vm: MainVm, nav: NavHostController) {
     val s = vm.session
     if (s == null) {
-        LaunchedEffect(Unit) { nav.popBackStack() }
+        LaunchedEffect(Unit) { nav.backNow() }
         return
     }
     FinalContent(vm, nav, s)
@@ -42,7 +42,7 @@ private fun FinalContent(vm: MainVm, nav: NavHostController, s: Session) {
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
             TopAppBar(
-                title = { Text("Итог · ${s.profileName}") },
+                title = { Text("Итог · ${s.categoryName}") },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack("main", false) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "На главный")

@@ -1,20 +1,24 @@
 package dev.ronova.randomizer
 
 import android.app.Application
-import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.ronova.randomizer.data.*
 import dev.ronova.randomizer.logic.Cascade
 import dev.ronova.randomizer.logic.Session
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,39 +28,65 @@ import java.io.File
 
 class MainVm(app: Application) : AndroidViewModel(app) {
     private val a = app as RandomizerApp
-    val repo = a.repo
+    private val acc = a.accounts
     val feedback = a.feedback
-    val photos = a.photos
-    private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    private fun <T> Flow<T>.state(initial: T): StateFlow<T> =
-        stateIn(viewModelScope, SharingStarted.Eagerly, initial)
+    // ---------- профили-аккаунты ----------
+    val accounts: List<Account> get() = acc.accounts
+    val currentAccount: Account
+        get() = acc.accounts.firstOrNull { it.id == acc.currentId } ?: acc.accounts.first()
 
-    val lists = repo.lists.state(emptyList())
-    val elements = repo.elements.state(emptyList())
-    val stages = repo.stages.state(emptyList())
-    val profiles = repo.profiles.state(emptyList())
-    val rules = repo.rules.state(emptyList())
-    val history = repo.history.state(emptyList())
+    /** Хранилище активного профиля (своя БД, фото, настройки). Читает Compose-состояние, поэтому UI обновляется при смене профиля. */
+    private val ws: Workspace get() = acc.workspace(acc.currentId)
+    val repo: Repo get() = ws.repo
+    val photos: PhotoStore get() = ws.photos
+
+    fun avatarFile(name: String): File = acc.avatarFile(name)
+
+    // ---------- потоки данных активного профиля ----------
+    private val wsFlow: Flow<Workspace> = snapshotFlow { acc.currentId }.map { acc.workspace(it) }
+
+    /** При смене профиля сначала сбрасывается в initial, чтобы на экране не мелькали данные прошлого профиля. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> perProfile(initial: T, pick: (Repo) -> Flow<T>): StateFlow<T> =
+        wsFlow
+            .flatMapLatest { w -> pick(w.repo).onStart { emit(initial) } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, initial)
+
+    val lists: StateFlow<List<ListEntity>> = perProfile(emptyList()) { it.lists }
+    val elements: StateFlow<List<ElementEntity>> = perProfile(emptyList()) { it.elements }
+    val stages: StateFlow<List<StageEntity>> = perProfile(emptyList()) { it.stages }
+    val categories: StateFlow<List<CategoryEntity>> = perProfile(emptyList()) { it.categories }
+    val rules: StateFlow<List<RuleEntity>> = perProfile(emptyList()) { it.rules }
+    val history: StateFlow<List<HistoryEntity>> = perProfile(emptyList()) { it.history }
 
     // ---------- выбор на главном экране ----------
-    var selectedProfileId by mutableStateOf(prefs.getString("profile", null))
+    var selectedCategoryId by mutableStateOf<String?>(null)
     var mode by mutableStateOf("CASCADE")
     var singleStageId by mutableStateOf<String?>(null)
     private var inited = false
 
-    fun selectProfile(p: ProfileEntity) {
-        selectedProfileId = p.id
-        mode = p.defaultMode
-        singleStageId = p.defaultSingleStageId
-        inited = true
-        prefs.edit().putString("profile", p.id).apply()
+    private fun loadSelection() {
+        val p = ws.prefs
+        // "profile" — ключ из версий, где категории ещё назывались профилями
+        selectedCategoryId = p.getString("category", null) ?: p.getString("profile", null)
+        mode = "CASCADE"
+        singleStageId = null
+        inited = false
     }
 
-    fun ensureProfile(list: List<ProfileEntity>) {
-        val cur = list.firstOrNull { it.id == selectedProfileId }
+    fun selectCategory(c: CategoryEntity) {
+        selectedCategoryId = c.id
+        mode = c.defaultMode
+        singleStageId = c.defaultSingleStageId
+        inited = true
+        ws.prefs.edit().putString("category", c.id).apply()
+    }
+
+    private fun ensureCategory(list: List<CategoryEntity>) {
+        val cur = list.firstOrNull { it.id == selectedCategoryId }
         if (cur == null) {
-            list.firstOrNull()?.let { selectProfile(it) }
+            list.firstOrNull()?.let { selectCategory(it) }
         } else if (!inited) {
             mode = cur.defaultMode
             singleStageId = cur.defaultSingleStageId
@@ -72,10 +102,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** Возвращает текст ошибки или null, если сессия создана. */
     fun startSession(): String? {
-        val p = profiles.value.firstOrNull { it.id == selectedProfileId }
-            ?: return "Нет профиля — создайте его в Редакторе"
+        val c = categories.value.firstOrNull { it.id == selectedCategoryId }
+            ?: return "Нет категории — создайте её в Редакторе"
         val all = stages.value
-        val activeIds = p.activeStageIds.csv().toSet()
+        val activeIds = c.activeStageIds.csv().toSet()
         val chosen = if (mode == "SINGLE") {
             listOfNotNull(
                 all.firstOrNull { it.id == singleStageId }
@@ -85,12 +115,12 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         } else {
             all.filter { it.id in activeIds }
         }
-        if (chosen.isEmpty()) return "В профиле нет активных этапов"
+        if (chosen.isEmpty()) return "В категории нет активных этапов"
         session = Session(
-            profileName = p.name,
+            categoryName = c.name,
             mode = mode,
             stages = chosen,
-            tagFilter = p.tagFilter.csv().map { it.lowercase() }.toSet(),
+            tagFilter = c.tagFilter.csv().map { it.lowercase() }.toSet(),
             results = List(chosen.size) { null },
             locks = emptySet(),
             index = 0,
@@ -133,13 +163,14 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun saveHistory() {
         val s = session ?: return
+        val r = repo
         val arr = JSONArray()
         s.stages.forEachIndexed { i, st ->
             val e = s.results[i]
             arr.put(JSONObject().put("stage", st.name).put("elementId", e?.id ?: "").put("name", e?.name ?: "—"))
         }
         viewModelScope.launch {
-            repo.saveHistory(HistoryEntity(newId(), s.profileName, System.currentTimeMillis(), s.mode, arr.toString()))
+            r.saveHistory(HistoryEntity(newId(), s.categoryName, System.currentTimeMillis(), s.mode, arr.toString()))
             savedToHistory = true
         }
     }
@@ -155,15 +186,66 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     fun setActive(ids: List<String>, active: Boolean) = viewModelScope.launch { repo.setActive(ids, active) }
     fun saveRule(r: RuleEntity) = viewModelScope.launch { repo.saveRule(r) }
     fun deleteRule(id: String) = viewModelScope.launch { repo.deleteRule(id) }
-    fun saveProfile(p: ProfileEntity) = viewModelScope.launch { repo.saveProfile(p) }
-    fun deleteProfile(id: String) = viewModelScope.launch { repo.deleteProfile(id) }
+    fun saveCategory(c: CategoryEntity) = viewModelScope.launch { repo.saveCategory(c) }
+    fun deleteCategory(id: String) = viewModelScope.launch { repo.deleteCategory(id) }
 
     // ---------- история ----------
     fun deleteHistory(id: String) = viewModelScope.launch { repo.deleteHistory(id) }
     fun setHistoryPhoto(id: String, uri: Uri?) = viewModelScope.launch { repo.setHistoryPhoto(id, uri) }
 
-    // ---------- перенос ----------
-    suspend fun export(full: Boolean): File = BackupManager(getApplication(), repo, photos).export(full)
-    suspend fun import(uri: Uri, replace: Boolean): String =
-        withContext(Dispatchers.IO) { BackupManager(getApplication(), repo, photos).import(uri, replace) }
+    // ---------- перенос (работает с активным профилем) ----------
+    suspend fun export(full: Boolean): File {
+        val w = ws
+        return BackupManager(getApplication(), w.repo, w.photos, feedback).export(full)
+    }
+
+    suspend fun import(uri: Uri, replace: Boolean): String {
+        val w = ws
+        return withContext(Dispatchers.IO) { BackupManager(getApplication(), w.repo, w.photos, feedback).import(uri, replace) }
+    }
+
+    // ---------- управление профилями ----------
+    fun switchAccount(id: String) {
+        if (id == acc.currentId || acc.accounts.none { it.id == id }) return
+        session = null
+        savedToHistory = false
+        acc.setCurrent(id)
+        feedback.attach(ws.prefs)
+        loadSelection()
+    }
+
+    fun createAccount(name: String, avatar: Uri?) = viewModelScope.launch {
+        val created = acc.create(name, avatar)
+        switchAccount(created.id)
+    }
+
+    fun updateAccount(id: String, name: String, avatar: Uri?, removeAvatar: Boolean) =
+        viewModelScope.launch { acc.update(id, name, avatar, removeAvatar) }
+
+    fun deleteAccount(id: String) = viewModelScope.launch {
+        if (acc.accounts.size <= 1) return@launch
+        if (id == acc.currentId) {
+            val next = acc.accounts.first { it.id != id }
+            switchAccount(next.id)
+        }
+        acc.delete(id)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun watchCategories() {
+        viewModelScope.launch {
+            wsFlow
+                .flatMapLatest { w -> w.repo.categories.map { list -> w to list } }
+                .collect { (w, list) ->
+                    // список другого (уже покинутого) профиля игнорируем
+                    if (w === ws) ensureCategory(list)
+                }
+        }
+    }
+
+    // Должен идти последним: корутина стартует сразу и обращается ко всем свойствам выше.
+    init {
+        loadSelection()
+        watchCategories()
+    }
 }

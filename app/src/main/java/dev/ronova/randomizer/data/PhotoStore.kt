@@ -14,8 +14,12 @@ import java.io.FileOutputStream
 import kotlin.math.max
 
 /** Фото живут во внутреннем хранилище; при добавлении ужимаются до 1080px и сохраняются в WebP/JPEG. */
-class PhotoStore(private val ctx: Context) {
-    val dir: File = File(ctx.filesDir, "photos").apply { mkdirs() }
+class PhotoStore(
+    private val ctx: Context,
+    val dir: File = File(ctx.filesDir, "photos"),
+    private val limit: Int = MAX_SIDE,
+) {
+    init { dir.mkdirs() }
 
     fun file(name: String) = File(dir, name)
 
@@ -27,7 +31,7 @@ class PhotoStore(private val ctx: Context) {
             val maxSide = max(bounds.outWidth, bounds.outHeight)
             if (maxSide <= 0) return@withContext null
             var sample = 1
-            while (maxSide / (sample * 2) >= MAX_SIDE) sample *= 2
+            while (maxSide / (sample * 2) >= limit) sample *= 2
 
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             var bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
@@ -52,8 +56,8 @@ class PhotoStore(private val ctx: Context) {
                 ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
             }
             val side = max(bmp.width, bmp.height)
-            if (side > MAX_SIDE) {
-                val k = MAX_SIDE.toFloat() / side
+            if (side > limit) {
+                val k = limit.toFloat() / side
                 m.postScale(k, k)
             }
             if (!m.isIdentity) {

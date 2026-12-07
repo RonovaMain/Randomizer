@@ -2,6 +2,7 @@ package dev.ronova.randomizer.data
 
 import android.content.Context
 import android.net.Uri
+import dev.ronova.randomizer.Feedback
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,12 +18,14 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Формат .scw = zip: data.json (все таблицы) + photos/<файл>.
- * Полный экспорт включает историю и её фотоотчёты, «Только списки» — списки, элементы, этапы, профили, правила.
+ * Полный экспорт включает историю и её фотоотчёты и настройки профиля (вибро/звук), «Только списки» — списки, элементы,
+ * этапы, категории, правила. Работает с хранилищем одного профиля-аккаунта (того, что передан в repo/photos).
  */
 class BackupManager(
     private val ctx: Context,
     private val repo: Repo,
     private val photos: PhotoStore,
+    private val feedback: Feedback,
 ) {
     private val dao get() = repo.dao
 
@@ -30,21 +33,24 @@ class BackupManager(
         val lists = dao.allLists()
         val elements = dao.allElements()
         val stages = dao.allStages()
-        val profiles = dao.allProfiles()
+        val categories = dao.allCategories()
         val rules = dao.allRules()
         val history = if (full) dao.allHistory() else emptyList()
 
         val root = JSONObject()
             .put("app", "randomizer")
-            .put("version", 1)
+            .put("version", 2)
             .put("scope", if (full) "FULL" else "LISTS")
             .put("exportedAt", System.currentTimeMillis())
             .put("lists", JSONArray(lists.map { it.toJ() }))
             .put("elements", JSONArray(elements.map { it.toJ() }))
             .put("stages", JSONArray(stages.map { it.toJ() }))
-            .put("profiles", JSONArray(profiles.map { it.toJ() }))
+            .put("categories", JSONArray(categories.map { it.toJ() }))
             .put("rules", JSONArray(rules.map { it.toJ() }))
             .put("history", JSONArray(history.map { it.toJ() }))
+        if (full) {
+            root.put("settings", JSONObject().put("vibration", feedback.vibration).put("sound", feedback.sound))
+        }
 
         val used = LinkedHashSet<String>()
         elements.forEach { e ->
@@ -111,8 +117,10 @@ class BackupManager(
         val stages = root.arr("stages") {
             StageEntity(it.getString("id"), it.getString("name"), it.optInt("position"), it.optStr("listId"))
         }
-        val profiles = root.arr("profiles") {
-            ProfileEntity(
+        // файлы старых версий хранят категории под ключом "profiles"
+        val catKey = if (root.has("categories")) "categories" else "profiles"
+        val categories = root.arr(catKey) {
+            CategoryEntity(
                 it.getString("id"), it.getString("name"), it.optString("activeStageIds"),
                 it.optString("defaultMode", "CASCADE"), it.optStr("defaultSingleStageId"), it.optString("tagFilter"),
             )
@@ -125,7 +133,7 @@ class BackupManager(
         }
         val history = root.arr("history") {
             HistoryEntity(
-                it.getString("id"), it.optString("profileName"), it.optLong("createdAt"),
+                it.getString("id"), it.optString("categoryName", it.optString("profileName")), it.optLong("createdAt"),
                 it.optString("mode", "CASCADE"), it.optString("items", "[]"), it.optStr("photo"), it.optString("note"),
             )
         }
@@ -136,20 +144,24 @@ class BackupManager(
 
         repo.db.withTransaction {
             if (replace) {
-                dao.clearLists(); dao.clearElements(); dao.clearStages(); dao.clearProfiles(); dao.clearRules()
+                dao.clearLists(); dao.clearElements(); dao.clearStages(); dao.clearCategories(); dao.clearRules()
                 if (full) dao.clearHistory()
             }
             dao.putLists(lists)
             dao.putElements(elements)
             dao.putStages(stages)
-            dao.putProfiles(profiles)
+            dao.putCategories(categories)
             dao.putRules(rules)
             dao.putHistory(history)
             dao.putStages(dao.allStages().mapIndexed { i, s -> s.copy(position = i) })
         }
         repo.gcPhotos()
+        root.optJSONObject("settings")?.let { st ->
+            feedback.updateVibration(st.optBoolean("vibration", feedback.vibration))
+            feedback.updateSound(st.optBoolean("sound", feedback.sound))
+        }
         "Готово: списков ${lists.size}, элементов ${elements.size}, этапов ${stages.size}, " +
-            "профилей ${profiles.size}, правил ${rules.size}, записей истории ${history.size}"
+            "категорий ${categories.size}, правил ${rules.size}, записей истории ${history.size}"
     }
 
     private fun <T> JSONObject.arr(key: String, f: (JSONObject) -> T): List<T> {
@@ -164,10 +176,10 @@ class BackupManager(
     private fun ElementEntity.toJ() = JSONObject().put("id", id).put("listId", listId).put("name", name)
         .put("mainPhoto", mainPhoto).put("text", text).put("gallery", gallery).put("tags", tags).put("active", active)
     private fun StageEntity.toJ() = JSONObject().put("id", id).put("name", name).put("position", position).put("listId", listId)
-    private fun ProfileEntity.toJ() = JSONObject().put("id", id).put("name", name).put("activeStageIds", activeStageIds)
+    private fun CategoryEntity.toJ() = JSONObject().put("id", id).put("name", name).put("activeStageIds", activeStageIds)
         .put("defaultMode", defaultMode).put("defaultSingleStageId", defaultSingleStageId).put("tagFilter", tagFilter)
     private fun RuleEntity.toJ() = JSONObject().put("id", id).put("triggerElementId", triggerElementId).put("type", type)
         .put("targetListId", targetListId).put("targetElementId", targetElementId)
-    private fun HistoryEntity.toJ() = JSONObject().put("id", id).put("profileName", profileName).put("createdAt", createdAt)
+    private fun HistoryEntity.toJ() = JSONObject().put("id", id).put("categoryName", categoryName).put("createdAt", createdAt)
         .put("mode", mode).put("items", items).put("photo", photo).put("note", note)
 }

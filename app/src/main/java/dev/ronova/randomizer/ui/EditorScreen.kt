@@ -27,14 +27,14 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun EditorScreen(vm: MainVm, nav: NavHostController) {
     var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Этапы", "Списки", "Элементы", "Правила", "Профили")
+    val titles = listOf("Этапы", "Списки", "Элементы", "Правила", "Категории")
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(
                     title = { Text("Редактор") },
                     navigationIcon = {
-                        IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                        IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                     },
                 )
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
@@ -51,7 +51,7 @@ fun EditorScreen(vm: MainVm, nav: NavHostController) {
                 1 -> ListsTab(vm)
                 2 -> ElementsTab(vm)
                 3 -> RulesTab(vm)
-                else -> ProfilesTab(vm)
+                else -> CategoriesTab(vm)
             }
         }
     }

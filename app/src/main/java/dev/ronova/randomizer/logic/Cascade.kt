@@ -6,7 +6,7 @@ import dev.ronova.randomizer.data.StageEntity
 import dev.ronova.randomizer.data.tagList
 
 data class Session(
-    val profileName: String,
+    val categoryName: String,
     val mode: String,
     val stages: List<StageEntity>,
     val tagFilter: Set<String>,

@@ -12,7 +12,7 @@ class Repo(val db: AppDb, val photos: PhotoStore) {
     val lists = dao.lists()
     val elements = dao.elements()
     val stages = dao.stages()
-    val profiles = dao.profiles()
+    val categories = dao.categories()
     val rules = dao.rules()
     val history = dao.history()
 
@@ -52,8 +52,8 @@ class Repo(val db: AppDb, val photos: PhotoStore) {
 
     suspend fun saveRule(r: RuleEntity) = dao.putRules(listOf(r))
     suspend fun deleteRule(id: String) = dao.deleteRule(id)
-    suspend fun saveProfile(p: ProfileEntity) = dao.putProfiles(listOf(p))
-    suspend fun deleteProfile(id: String) = dao.deleteProfile(id)
+    suspend fun saveCategory(c: CategoryEntity) = dao.putCategories(listOf(c))
+    suspend fun deleteCategory(id: String) = dao.deleteCategory(id)
 
     suspend fun saveHistory(h: HistoryEntity) = dao.putHistory(listOf(h))
     suspend fun deleteHistory(id: String) {
@@ -81,7 +81,7 @@ class Repo(val db: AppDb, val photos: PhotoStore) {
     /** Демо-данные при первом запуске: показывают подмену списка. */
     suspend fun seedIfNeeded(prefs: SharedPreferences) {
         if (prefs.getBoolean("seeded", false)) return
-        if (dao.allLists().isEmpty() && dao.allProfiles().isEmpty()) {
+        if (dao.allLists().isEmpty() && dao.allCategories().isEmpty()) {
             val kitchens = ListEntity(newId(), "Кухни", 0)
             val dishes = ListEntity(newId(), "Блюда", 1)
             val italian = ListEntity(newId(), "Итальянские блюда", 2)
@@ -105,13 +105,13 @@ class Repo(val db: AppDb, val photos: PhotoStore) {
                 RuleEntity(newId(), itK.id, "SUBSTITUTE", targetListId = italian.id),
                 RuleEntity(newId(), jpK.id, "SUBSTITUTE", targetListId = japanese.id),
             )
-            val profile = ProfileEntity(newId(), "Что приготовить", "${s1.id},${s2.id}", "CASCADE", s2.id)
+            val category = CategoryEntity(newId(), "Что приготовить", "${s1.id},${s2.id}", "CASCADE", s2.id)
             db.withTransaction {
                 dao.putLists(listOf(kitchens, dishes, italian, japanese))
                 dao.putElements(elements)
                 dao.putStages(listOf(s1, s2))
                 dao.putRules(rules)
-                dao.putProfiles(listOf(profile))
+                dao.putCategories(listOf(category))
             }
         }
         prefs.edit().putBoolean("seeded", true).apply()

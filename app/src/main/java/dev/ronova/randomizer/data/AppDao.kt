@@ -11,28 +11,28 @@ interface AppDao {
     @Query("SELECT * FROM lists ORDER BY position, name COLLATE NOCASE") fun lists(): Flow<List<ListEntity>>
     @Query("SELECT * FROM elements ORDER BY name COLLATE NOCASE") fun elements(): Flow<List<ElementEntity>>
     @Query("SELECT * FROM stages ORDER BY position") fun stages(): Flow<List<StageEntity>>
-    @Query("SELECT * FROM profiles ORDER BY name COLLATE NOCASE") fun profiles(): Flow<List<ProfileEntity>>
+    @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE") fun categories(): Flow<List<CategoryEntity>>
     @Query("SELECT * FROM rules") fun rules(): Flow<List<RuleEntity>>
     @Query("SELECT * FROM history ORDER BY createdAt DESC") fun history(): Flow<List<HistoryEntity>>
 
     @Query("SELECT * FROM lists") suspend fun allLists(): List<ListEntity>
     @Query("SELECT * FROM elements") suspend fun allElements(): List<ElementEntity>
     @Query("SELECT * FROM stages ORDER BY position") suspend fun allStages(): List<StageEntity>
-    @Query("SELECT * FROM profiles") suspend fun allProfiles(): List<ProfileEntity>
+    @Query("SELECT * FROM categories") suspend fun allCategories(): List<CategoryEntity>
     @Query("SELECT * FROM rules") suspend fun allRules(): List<RuleEntity>
     @Query("SELECT * FROM history") suspend fun allHistory(): List<HistoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putLists(items: List<ListEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putElements(items: List<ElementEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putStages(items: List<StageEntity>)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putProfiles(items: List<ProfileEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putCategories(items: List<CategoryEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRules(items: List<RuleEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putHistory(items: List<HistoryEntity>)
 
     @Query("DELETE FROM lists WHERE id = :id") suspend fun deleteList(id: String)
     @Query("DELETE FROM elements WHERE id = :id") suspend fun deleteElement(id: String)
     @Query("DELETE FROM stages WHERE id = :id") suspend fun deleteStage(id: String)
-    @Query("DELETE FROM profiles WHERE id = :id") suspend fun deleteProfile(id: String)
+    @Query("DELETE FROM categories WHERE id = :id") suspend fun deleteCategory(id: String)
     @Query("DELETE FROM rules WHERE id = :id") suspend fun deleteRule(id: String)
     @Query("DELETE FROM history WHERE id = :id") suspend fun deleteHistory(id: String)
 
@@ -46,7 +46,7 @@ interface AppDao {
     @Query("DELETE FROM lists") suspend fun clearLists()
     @Query("DELETE FROM elements") suspend fun clearElements()
     @Query("DELETE FROM stages") suspend fun clearStages()
-    @Query("DELETE FROM profiles") suspend fun clearProfiles()
+    @Query("DELETE FROM categories") suspend fun clearCategories()
     @Query("DELETE FROM rules") suspend fun clearRules()
     @Query("DELETE FROM history") suspend fun clearHistory()
 }

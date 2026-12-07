@@ -31,7 +31,7 @@ import kotlin.random.Random
 fun SpinScreen(vm: MainVm, nav: NavHostController) {
     val s = vm.session
     if (s == null) {
-        LaunchedEffect(Unit) { nav.popBackStack() }
+        LaunchedEffect(Unit) { nav.backNow() }
         return
     }
     SpinContent(vm, nav, s)
@@ -106,7 +106,7 @@ private fun SpinContent(vm: MainVm, nav: NavHostController, s: Session) {
             TopAppBar(
                 title = { Text("${stage.name} · ${index + 1}/${s.stages.size}") },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.back() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад")
                     }
                 },
@@ -190,7 +190,7 @@ private fun SpinPanel(
         }
         if (poolSize == 0) {
             Text(
-                "На этом этапе нет доступных элементов. Проверьте активность элементов, фильтр тегов профиля и правила.",
+                "На этом этапе нет доступных элементов. Проверьте активность элементов, фильтр тегов категории и правила.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(52.dp)) {

@@ -1,5 +1,6 @@
 package dev.ronova.randomizer.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -36,8 +37,9 @@ data class StageEntity(
     val listId: String? = null,
 )
 
-@Entity(tableName = "profiles")
-data class ProfileEntity(
+/** Категория = пресет рулетки: активные этапы, режим, фильтр тегов. (Не путать с профилем-аккаунтом, см. Accounts.kt.) */
+@Entity(tableName = "categories")
+data class CategoryEntity(
     @PrimaryKey val id: String,
     val name: String,
     /** id активных этапов через запятую */
@@ -62,7 +64,8 @@ data class RuleEntity(
 @Entity(tableName = "history")
 data class HistoryEntity(
     @PrimaryKey val id: String,
-    val profileName: String,
+    /** колонка осталась "profileName" ради совместимости БД; по смыслу это название категории */
+    @ColumnInfo(name = "profileName") val categoryName: String,
     val createdAt: Long,
     val mode: String,
     /** JSON-массив [{stage, elementId, name}] */

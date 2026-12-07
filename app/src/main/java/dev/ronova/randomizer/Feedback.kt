@@ -1,6 +1,7 @@
 package dev.ronova.randomizer
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -11,14 +12,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Вибро и звук при вращении. Включаются/выключаются на главном экране. */
-class Feedback(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+/** Вибро и звук при вращении. Значения хранятся в настройках текущего профиля (см. attach). */
+class Feedback(ctx: Context, initial: SharedPreferences) {
+    private var prefs: SharedPreferences = initial
 
-    var vibration by mutableStateOf(prefs.getBoolean("vibration", true))
+    var vibration by mutableStateOf(initial.getBoolean("vibration", true))
         private set
-    var sound by mutableStateOf(prefs.getBoolean("sound", true))
+    var sound by mutableStateOf(initial.getBoolean("sound", true))
         private set
+
+    /** Подключает настройки другого профиля. */
+    fun attach(p: SharedPreferences) {
+        prefs = p
+        vibration = p.getBoolean("vibration", true)
+        sound = p.getBoolean("sound", true)
+    }
 
     fun updateVibration(v: Boolean) {
         vibration = v

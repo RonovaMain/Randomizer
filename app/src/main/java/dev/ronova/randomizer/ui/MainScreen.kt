@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,28 +24,61 @@ import dev.ronova.randomizer.data.*
 
 @Composable
 fun MainScreen(vm: MainVm, nav: NavHostController) {
-    val profiles by vm.profiles.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val stages by vm.stages.collectAsStateWithLifecycle()
     val elements by vm.elements.collectAsStateWithLifecycle()
-    LaunchedEffect(profiles) { vm.ensureProfile(profiles) }
     val fb = vm.feedback
+    val account = vm.currentAccount
+    var menuOpen by remember { mutableStateOf(false) }
+    var accountsOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Randomizer", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { fb.updateVibration(!fb.vibration) }) {
-                        Icon(
-                            Icons.Default.Vibration, "Вибро",
-                            tint = if (fb.vibration) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                title = {
+                    Column {
+                        Text("Randomizer", fontWeight = FontWeight.Bold)
+                        Text(
+                            account.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { fb.updateSound(!fb.sound) }) {
-                        Icon(
-                            if (fb.sound) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Звук",
-                            tint = if (fb.sound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        )
+                },
+                actions = {
+                    // тап по аватарке — меню профилей
+                    IconButton(onClick = { accountsOpen = true }) {
+                        AccountAvatar(vm, account, 32.dp)
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Меню") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("История") },
+                                leadingIcon = { Icon(Icons.Default.History, null) },
+                                onClick = { menuOpen = false; nav.goTo("history") },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Экспорт и импорт") },
+                                leadingIcon = { Icon(Icons.Default.SwapHoriz, null) },
+                                onClick = { menuOpen = false; nav.goTo("transfer") },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Вибрация") },
+                                leadingIcon = { Icon(Icons.Default.Vibration, null) },
+                                trailingIcon = { Switch(checked = fb.vibration, onCheckedChange = null) },
+                                onClick = { fb.updateVibration(!fb.vibration) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Звук") },
+                                leadingIcon = { Icon(if (fb.sound) Icons.Default.VolumeUp else Icons.Default.VolumeOff, null) },
+                                trailingIcon = { Switch(checked = fb.sound, onCheckedChange = null) },
+                                onClick = { fb.updateSound(!fb.sound) },
+                            )
+                        }
                     }
                 },
             )
@@ -59,7 +93,7 @@ fun MainScreen(vm: MainVm, nav: NavHostController) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Wheel(List(8) { "" }, { 0f }, Modifier.weight(1f).aspectRatio(1f))
-                    Controls(vm, nav, profiles, stages, elements, Modifier.weight(1f).verticalScroll(rememberScrollState()))
+                    Controls(vm, nav, categories, stages, elements, Modifier.weight(1f).verticalScroll(rememberScrollState()))
                 }
             } else {
                 Column(
@@ -68,33 +102,38 @@ fun MainScreen(vm: MainVm, nav: NavHostController) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Wheel(List(8) { "" }, { 0f }, Modifier.widthIn(max = 220.dp).fillMaxWidth().aspectRatio(1f))
-                    Controls(vm, nav, profiles, stages, elements, Modifier.fillMaxWidth())
+                    Controls(vm, nav, categories, stages, elements, Modifier.fillMaxWidth())
                 }
             }
         }
     }
+
+    if (accountsOpen) AccountSheet(vm) { accountsOpen = false }
 }
 
 @Composable
 private fun Controls(
     vm: MainVm,
     nav: NavHostController,
-    profiles: List<ProfileEntity>,
+    categories: List<CategoryEntity>,
     stages: List<StageEntity>,
     elements: List<ElementEntity>,
     modifier: Modifier,
 ) {
     val ctx = LocalContext.current
-    val profile = profiles.firstOrNull { it.id == vm.selectedProfileId }
-    val activeIds = profile?.activeStageIds?.csv()?.toSet() ?: emptySet()
+    val category = categories.firstOrNull { it.id == vm.selectedCategoryId }
+    val activeIds = category?.activeStageIds?.csv()?.toSet() ?: emptySet()
     val activeStages = stages.filter { it.id in activeIds }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (profiles.isEmpty()) {
-            Text("Профилей пока нет. Создайте профиль в Редакторе.", style = MaterialTheme.typography.bodyLarge)
+        if (categories.isEmpty()) {
+            Text(
+                "Категорий пока нет. Создайте категорию в Редакторе (вкладка «Категории»).",
+                style = MaterialTheme.typography.bodyLarge,
+            )
         } else {
-            Picker("Профиль", profile?.name ?: "", profiles.map { it.id to it.name }) { id ->
-                profiles.firstOrNull { it.id == id }?.let { vm.selectProfile(it) }
+            Picker("Категория", category?.name ?: "", categories.map { it.id to it.name }) { id ->
+                categories.firstOrNull { it.id == id }?.let { vm.selectCategory(it) }
             }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(
@@ -112,7 +151,7 @@ private fun Controls(
                 val current = stages.firstOrNull { it.id == vm.singleStageId } ?: activeStages.firstOrNull()
                 Picker("Этап", current?.name ?: "—", stages.map { it.id to it.name }) { vm.singleStageId = it }
             } else if (activeStages.isEmpty()) {
-                Text("В профиле нет активных этапов.", style = MaterialTheme.typography.bodyMedium)
+                Text("В категории нет активных этапов.", style = MaterialTheme.typography.bodyMedium)
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     activeStages.forEachIndexed { i, st ->
@@ -130,7 +169,7 @@ private fun Controls(
         Button(
             onClick = {
                 val err = vm.startSession()
-                if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() else nav.navigate("spin")
+                if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() else nav.goTo("spin")
             },
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
@@ -139,22 +178,14 @@ private fun Controls(
             Text("Крутить", fontSize = 18.sp)
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { nav.navigate("history") },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) { Icon(Icons.Default.History, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("История", maxLines = 1) }
-            OutlinedButton(
-                onClick = { nav.navigate("editor") },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Редактор", maxLines = 1) }
-            OutlinedButton(
-                onClick = { nav.navigate("transfer") },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) { Icon(Icons.Default.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Перенос", maxLines = 1) }
+        // Редактор — на видном месте; история и перенос уехали в меню «⋮»
+        FilledTonalButton(
+            onClick = { nav.goTo("editor") },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+            Icon(Icons.Default.Tune, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Редактор")
         }
     }
 }

@@ -43,7 +43,7 @@ fun HistoryScreen(vm: MainVm, nav: NavHostController) {
             TopAppBar(
                 title = { Text("История") },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                    IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                 },
             )
         },
@@ -76,7 +76,7 @@ private fun HistoryCard(h: HistoryEntity, onClick: () -> Unit) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(formatDate(h.createdAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(
-                "${h.profileName} · ${if (h.mode == "SINGLE") "одиночный" else "каскад"}",
+                "${h.categoryName} · ${if (h.mode == "SINGLE") "одиночный" else "каскад"}",
                 style = MaterialTheme.typography.titleMedium,
             )
             items.take(6).forEach { Text("${it.stage}: ${it.name}", style = MaterialTheme.typography.bodyMedium) }
@@ -122,7 +122,7 @@ private fun HistoryDialog(vm: MainVm, h: HistoryEntity, onClose: () -> Unit) {
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { Text(h.profileName, style = MaterialTheme.typography.titleLarge) }
+                item { Text(h.categoryName, style = MaterialTheme.typography.titleLarge) }
                 item {
                     Text("Фотоотчёт", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))

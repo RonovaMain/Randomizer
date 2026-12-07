@@ -16,12 +16,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val app = application as RandomizerApp
         setContent {
             RandomizerTheme {
-                CompositionLocalProvider(LocalPhotos provides app.photos) {
-                    AppNav()
-                }
+                AppNav()
             }
         }
     }
@@ -31,12 +28,15 @@ class MainActivity : ComponentActivity() {
 private fun AppNav() {
     val vm: MainVm = viewModel()
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainScreen(vm, nav) }
-        composable("spin") { SpinScreen(vm, nav) }
-        composable("final") { FinalScreen(vm, nav) }
-        composable("editor") { EditorScreen(vm, nav) }
-        composable("history") { HistoryScreen(vm, nav) }
-        composable("transfer") { TransferScreen(vm, nav) }
+    // фото берутся из папки активного профиля, поэтому провайдер зависит от vm
+    CompositionLocalProvider(LocalPhotos provides vm.photos) {
+        NavHost(navController = nav, startDestination = "main") {
+            composable("main") { MainScreen(vm, nav) }
+            composable("spin") { SpinScreen(vm, nav) }
+            composable("final") { FinalScreen(vm, nav) }
+            composable("editor") { EditorScreen(vm, nav) }
+            composable("history") { HistoryScreen(vm, nav) }
+            composable("transfer") { TransferScreen(vm, nav) }
+        }
     }
 }

@@ -147,28 +147,28 @@ private fun RuleDialog(
     }
 }
 
-// ---------------------------------------------------------------- Профили
+// ---------------------------------------------------------------- Категории
 
 @Composable
-fun ProfilesTab(vm: MainVm) {
-    val profiles by vm.profiles.collectAsStateWithLifecycle()
+fun CategoriesTab(vm: MainVm) {
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val stages by vm.stages.collectAsStateWithLifecycle()
     val elements by vm.elements.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<ProfileEntity?>(null) }
-    var deleting by remember { mutableStateOf<ProfileEntity?>(null) }
+    var editing by remember { mutableStateOf<CategoryEntity?>(null) }
+    var deleting by remember { mutableStateOf<CategoryEntity?>(null) }
     val stageName = stages.associate { it.id to it.name }
 
     Box(Modifier.fillMaxSize()) {
-        if (profiles.isEmpty()) {
-            Text("Профилей нет. Профиль — это пресет: активные этапы, режим по умолчанию, фильтр тегов.", Modifier.align(Alignment.Center).padding(24.dp))
+        if (categories.isEmpty()) {
+            Text("Категорий нет. Категория — это пресет: активные этапы, режим по умолчанию, фильтр тегов.", Modifier.align(Alignment.Center).padding(24.dp))
         }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(profiles, key = { it.id }) { p ->
+            items(categories, key = { it.id }) { p ->
                 val active = p.activeStageIds.csv().mapNotNull { stageName[it] }
                 ElevatedCard(Modifier.fillMaxWidth().clickable { editing = p }) {
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -189,30 +189,30 @@ fun ProfilesTab(vm: MainVm) {
         FloatingActionButton(
             onClick = { adding = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        ) { Icon(Icons.Default.Add, "Добавить профиль") }
+        ) { Icon(Icons.Default.Add, "Добавить категорию") }
     }
 
     if (adding) {
-        ProfileDialog(null, stages, elements, { adding = false }) { vm.saveProfile(it); adding = false }
+        CategoryDialog(null, stages, elements, { adding = false }) { vm.saveCategory(it); adding = false }
     }
     editing?.let { p ->
-        ProfileDialog(p, stages, elements, { editing = null }) { vm.saveProfile(it); editing = null }
+        CategoryDialog(p, stages, elements, { editing = null }) { vm.saveCategory(it); editing = null }
     }
     deleting?.let { p ->
-        ConfirmDialog("Удалить профиль?", "«${p.name}» будет удалён.", "Удалить", { deleting = null }) {
-            vm.deleteProfile(p.id)
+        ConfirmDialog("Удалить категорию?", "«${p.name}» будет удалена.", "Удалить", { deleting = null }) {
+            vm.deleteCategory(p.id)
             deleting = null
         }
     }
 }
 
 @Composable
-private fun ProfileDialog(
-    initial: ProfileEntity?,
+private fun CategoryDialog(
+    initial: CategoryEntity?,
     stages: List<StageEntity>,
     elements: List<ElementEntity>,
     onDismiss: () -> Unit,
-    onSave: (ProfileEntity) -> Unit,
+    onSave: (CategoryEntity) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var mode by remember { mutableStateOf(initial?.defaultMode ?: "CASCADE") }
@@ -223,7 +223,7 @@ private fun ProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Новый профиль" else "Профиль") },
+        title = { Text(if (initial == null) "Новая категория" else "Категория") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Название") })
@@ -271,7 +271,7 @@ private fun ProfileDialog(
                 enabled = name.isNotBlank(),
                 onClick = {
                     onSave(
-                        ProfileEntity(
+                        CategoryEntity(
                             id = initial?.id ?: newId(),
                             name = name.trim(),
                             activeStageIds = stages.filter { it.id in active }.joinToString(",") { it.id },
