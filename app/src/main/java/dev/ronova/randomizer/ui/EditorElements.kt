@@ -2,6 +2,7 @@
 
 package dev.ronova.randomizer.ui
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,17 +144,32 @@ private fun ElementEditorDialog(
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    val pickMain = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    // Оригиналы, импортированные в этом заходе: после импорта спрашиваем, удалять ли их.
+    var pendingDelete by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val ctx = LocalContext.current
+
+    val pickMain = rememberLauncherForActivityResult(PickImageWritable()) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            photos.importFromUri(uri)?.let { main = it }
+            val n = photos.importFromUri(uri)
+            if (n != null) {
+                main = n
+                pendingDelete = listOf(uri)
+            }
             busy = false
         }
     }
-    val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    val pickGallery = rememberLauncherForActivityResult(PickImagesWritable()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             busy = true
-            uris.forEach { u -> photos.importFromUri(u)?.let { n -> gallery = gallery + n } }
+            val ok = mutableListOf<Uri>()
+            uris.forEach { u ->
+                photos.importFromUri(u)?.let { n ->
+                    gallery = gallery + n
+                    ok += u
+                }
+            }
+            if (ok.isNotEmpty()) pendingDelete = ok
             busy = false
         }
     }
@@ -207,7 +223,7 @@ private fun ElementEditorDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Thumb(main, 96.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedButton(onClick = { pickMain.launch("image/*") }) {
+                        OutlinedButton(onClick = { pickMain.launch(arrayOf("image/*")) }) {
                             Icon(Icons.Default.AddPhotoAlternate, null)
                             Spacer(Modifier.width(8.dp))
                             Text(if (main == null) "Выбрать" else "Заменить")
@@ -242,7 +258,7 @@ private fun ElementEditorDialog(
                         }
                     }
                     item {
-                        OutlinedButton(onClick = { pickGallery.launch("image/*") }, modifier = Modifier.height(84.dp)) {
+                        OutlinedButton(onClick = { pickGallery.launch(arrayOf("image/*")) }, modifier = Modifier.height(84.dp)) {
                             Icon(Icons.Default.AddPhotoAlternate, null)
                         }
                     }
@@ -262,6 +278,33 @@ private fun ElementEditorDialog(
                 Spacer(Modifier.height(32.dp))
             }
         }
+    }
+
+    if (pendingDelete.isNotEmpty()) {
+        val count = pendingDelete.size
+        AlertDialog(
+            onDismissRequest = { pendingDelete = emptyList() },
+            title = { Text(if (count == 1) "Удалить оригинал?" else "Удалить оригиналы?") },
+            text = {
+                Text(
+                    if (count == 1) "Фото добавлено в приложение. Удалить исходный файл с устройства?"
+                    else "Фото ($count) добавлены в приложение. Удалить исходные файлы с устройства?"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val list = pendingDelete
+                    pendingDelete = emptyList()
+                    scope.launch {
+                        val failed = list.count { !photos.deleteOriginal(it) }
+                        if (failed > 0) {
+                            Toast.makeText(ctx, "Не удалось удалить: $failed из ${list.size}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("Да") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = emptyList() }) { Text("Нет") } },
+        )
     }
 
     if (confirmDelete && initial != null) {

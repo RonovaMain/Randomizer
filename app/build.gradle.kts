@@ -14,7 +14,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.1.7"
+        versionName = "1.1.9"
     }
 
     // Подпись берётся из переменных окружения (их заполняет GitHub Actions из Secrets).

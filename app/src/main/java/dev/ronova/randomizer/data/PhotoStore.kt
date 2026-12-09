@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,6 +79,17 @@ class PhotoStore(
             name
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /** Удаляет исходный файл, выбранный пользователем. Возвращает true, если удалось. */
+    suspend fun deleteOriginal(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val r = ctx.contentResolver
+            if (DocumentsContract.isDocumentUri(ctx, uri)) DocumentsContract.deleteDocument(r, uri)
+            else r.delete(uri, null, null) > 0
+        } catch (e: Exception) {
+            false
         }
     }
 
